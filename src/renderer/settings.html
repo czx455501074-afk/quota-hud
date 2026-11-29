@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+<title>Quota HUD 设置</title>
+<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="settings.css" />
+</head>
+<body>
+<div class="hud">
+  <div class="glow"></div>
+  <header class="titlebar">
+    <div class="brand">
+      <div class="mark"><svg viewBox="0 0 32 32" width="26" height="26"><circle cx="16" cy="17" r="10.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="49.5 16.5" transform="rotate(135 16 17)"/><path d="M16 17 L21.4 11.6" stroke="#E6F7FF" stroke-width="2" stroke-linecap="round"/></svg></div>
+      <div class="brand-text"><h1>设置</h1><p>外观 · 数据源 · 行为</p></div>
+    </div>
+    <div class="actions"><button class="icon-btn danger" id="btnClose" title="关闭"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
+  </header>
+
+  <div class="settings-body">
+    <nav class="tabs">
+      <button class="tab active" data-tab="appearance">外观</button>
+      <button class="tab" data-tab="sources">数据源</button>
+      <button class="tab" data-tab="behavior">行为</button>
+      <button class="tab" data-tab="checkin">签到</button>
+      <button class="tab" data-tab="about">关于</button>
+    </nav>
+
+    <div class="panels">
+      <section class="panel active" data-panel="appearance">
+        <div class="field"><label>字体</label>
+          <div class="row"><input id="fontFamily" type="text" spellcheck="false" /><select id="fontPreset">
+            <option value="">预设…</option>
+            <option value='"Microsoft YaHei UI", "Segoe UI", sans-serif'>微软雅黑</option>
+            <option value='"Segoe UI Variable", "Segoe UI", sans-serif'>Segoe UI</option>
+            <option value='Bahnschrift, "Microsoft YaHei UI", sans-serif'>Bahnschrift</option>
+            <option value='"JetBrains Mono", "Cascadia Code", monospace'>等宽</option>
+          </select></div>
+        </div>
+        <div class="field"><label>字号 <b id="fontSizeVal"></b></label><input id="fontSize" type="range" min="11" max="18" step="1" /></div>
+        <div class="field"><label>玻璃浓度（越低越通透） <b id="panelAlphaVal"></b></label><input id="panelAlpha" type="range" min="0.15" max="0.92" step="0.01" /></div>
+        <div class="field"><label>卡片浓度 <b id="cardAlphaVal"></b></label><input id="cardAlpha" type="range" min="0.1" max="0.95" step="0.01" /></div>
+        <div class="field"><label>背景模糊（实时截屏） <b id="blurVal"></b></label><input id="blur" type="range" min="0" max="48" step="1" />
+        <p class="hint">背景来自窗口后方的实时截屏，窗口本身不会被截入；数值越大越模糊。</p></div>
+        <div class="field"><label>圆角 <b id="radiusVal"></b></label><input id="radius" type="range" min="0" max="28" step="1" /></div>
+        <div class="field"><label>强调色</label><div class="row"><input id="accent" type="color" /><span class="hint">用于选中态、进度条与高亮</span></div></div>
+        <div class="field"><label>主题色板 <span class="hint">16 色预设，点击即应用</span></label><div class="swatches" id="swatches"></div></div>
+        <div class="field"><label>背景图片</label>
+          <div class="row"><input id="bgImage" type="text" readonly placeholder="未设置" /><button class="btn" id="bgPick">选择…</button><button class="btn ghost" id="bgClear">清除</button></div>
+        </div>
+        <div class="field inline"><label>网格纹理</label><label class="switch"><input id="showGrid" type="checkbox" /><span></span></label></div>
+        <div class="field inline"><label>紧凑密度</label><label class="switch"><input id="compact" type="checkbox" /><span></span></label></div>
+        <div class="field"><label>列数</label><select id="columns"><option value="0">自动（随窗口宽度）</option><option value="1">单列</option><option value="2">双列</option><option value="3">三列</option></select></div>
+        <div class="field"><label>系统亚克力（部分环境呈灰底）</label><label class="switch"><input id="acrylic" type="checkbox" /><span></span></label></div>
+      </section>
+
+      <section class="panel" data-panel="sources">
+        <div class="field inline"><label>Magpie 自动发现</label><label class="switch"><input id="autoMagpie" type="checkbox" /><span></span></label></div>
+        <div class="field"><label>Magpie 超时（毫秒）</label><input id="magpieTimeout" type="number" min="5000" max="120000" step="1000" /></div>
+        <div class="divider">手动渠道（Magpie 不可用时的托底，或没有 Magpie 的机器）</div>
+        <div id="channels" class="channels"></div>
+        <div class="channel-form">
+          <div class="row">
+            <select id="chType">
+              <option value="aicoming">AIComing / one-api 余额</option>
+              <option value="openai-compatible">OpenAI 兼容中转余额</option>
+              <option value="autodl">AutoDL 实例与余额</option>
+              <option value="opencode">OpenCode Go</option>
+              <option value="workbuddy">WorkBuddy 国内版</option>
+              <option value="workbuddy-ai">WorkBuddy 国际版</option>
+              <option value="gemini-web">Gemini Web</option>
+              <option value="doubao">豆包</option>
+              <option value="custom-http">自定义 HTTP 接口</option>
+            </select>
+            <input id="chLabel" placeholder="显示名称" />
+          </div>
+          <div class="row"><input id="chBase" placeholder="Base URL / 接口地址（如 https://aicoming.top）" /></div>
+          <div class="row"><input id="chKey" placeholder="API Key / Token" type="password" /><input id="chCookie" placeholder="Cookie（可选）" type="password" /></div>
+          <details><summary>高级：字段映射（自定义接口）</summary>
+            <textarea id="chMap" rows="3" placeholder='{"remaining":"data.quota","limit":"data.limit","used":"data.used_quota"}'></textarea>
+          </details>
+          <div class="row"><button class="btn primary" id="chSave">保存渠道</button><button class="btn ghost" id="chCancel">清空</button><span class="hint" id="chHint"></span></div>
+        </div>
+
+        <div class="divider">快速接入：主流中转站（点一下填入地址，粘贴 Key 后保存）</div>
+        <div class="presets" id="presets"></div>
+
+        <div class="divider">本机登录订阅（自动读取本机 CLI 登录态，无需填 Key）</div>
+        <div class="row"><button class="btn" id="btnScanLogins">重新检测</button><span class="hint" id="loginHint">Claude Code / GitHub Copilot / Codex / Gemini</span></div>
+        <div class="logins" id="logins"></div>
+      </section>
+
+      <section class="panel" data-panel="behavior">
+        <div class="field"><label>自动刷新间隔（秒）</label><input id="refreshSeconds" type="number" min="15" max="3600" step="5" /></div>
+        <div class="field"><label>窗口不透明度 <b id="opacityVal"></b></label><input id="opacity" type="range" min="0.55" max="1" step="0.01" /></div>
+        <div class="field inline"><label>窗口置顶</label><label class="switch"><input id="alwaysOnTop" type="checkbox" /><span></span></label></div>
+        <div class="field inline"><label>开机自启</label><label class="switch"><input id="autostart" type="checkbox" /><span></span></label></div>
+        <div class="field inline"><label>贴边自动收起（悬停滑出）</label><label class="switch"><input id="edgeDock" type="checkbox" /><span></span></label></div>
+        <div class="field"><label>收起后露出的像素</label><input id="edgeDockPeek" type="number" min="4" max="24" step="1" /></div>
+        <div class="field inline"><label>关闭时收起到托盘</label><label class="switch"><input id="closeToTray" type="checkbox" /><span></span></label></div>
+        <div class="field inline"><label>启动时隐藏</label><label class="switch"><input id="startMinimized" type="checkbox" /><span></span></label></div>
+        <div class="row" style="margin-top:14px"><button class="btn ghost" id="btnReset">恢复默认设置</button><button class="btn" id="btnRefreshNow">立即刷新</button></div>
+      </section>
+
+      <section class="panel" data-panel="checkin">
+        <div class="field inline"><label>自动签到</label><label class="switch"><input id="checkinEnabled" type="checkbox" /><span></span></label></div>
+        <div class="field"><label>每日签到时间</label><input id="checkinTime" type="time" /></div>
+        <div class="field inline"><label>WorkBuddy（国内 + 国际）</label><label class="switch"><input id="checkinWorkbuddy" type="checkbox" /><span></span></label></div>
+        <div class="field inline"><label>豆包</label><label class="switch"><input id="checkinDoubao" type="checkbox" /><span></span></label></div>
+        <div class="divider">签到来源</div>
+        <p class="hint">WorkBuddy 读取 Magpie 的本机登录态；豆包读取豆包电脑版登录 Cookie（Windows DPAPI 解密）。两者都不需要手动填 Key。</p>
+        <div class="field"><label>豆包 Cookie 兜底 <span class="hint">读取失败时粘贴浏览器 Cookie</span></label><textarea id="doubaoCookie" rows="3" placeholder="sessionid=...; sessionid_ss=..."></textarea></div>
+        <div class="row"><button class="btn primary" id="btnCheckinAll">立即签到（全部）</button><button class="btn" id="btnCheckinWb">WorkBuddy</button><button class="btn" id="btnCheckinDb">豆包</button><span class="hint" id="checkinHint"></span></div>
+        <div class="divider">最近结果</div>
+        <div class="logins" id="checkinResults"><div class="hint">尚未签到</div></div>
+      </section>
+
+      <section class="panel" data-panel="about">
+        <p class="about-title">Quota HUD 2.3.3</p>
+        <p class="hint">玻璃质感双列额度面板。主源为 Magpie（<code>magpie quota --json</code>），并为每个渠道保留直连托底与上次成功缓存。</p>
+        <ul class="about-list">
+          <li>Codex：本地 <code>codex app-server</code> 或 Magpie</li>
+          <li>Gemini Web / AGY / OpenCode Go / WorkBuddy：Magpie 订阅额度</li>
+          <li>AutoDL：开发者 API（实例 / 显存 / 余额）</li>
+          <li>AIComing 及任意 one-api 中转：<code>/api/user/self</code> 或 OpenAI 计费接口</li>
+          <li>豆包 / 自定义：填写接口地址与 JSON 字段映射</li>
+          <li>自动签到：WorkBuddy 每日积分、豆包每日额度（可设时间与手动触发）</li>
+        </ul>
+        <p class="hint">设置保存在 <code id="cfgPath"></code>。API Key 使用系统安全存储加密。</p>
+        <p class="hint">快捷键：Ctrl+R 刷新 · 托盘菜单可显示/隐藏与退出。</p>
+      </section>
+    </div>
+  </div>
+</div>
+<script src="settings.js"></script>
+</body>
+</html>

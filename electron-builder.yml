@@ -1,0 +1,30 @@
+appId: com.quotahud.app
+productName: Quota HUD
+copyright: Copyright © 2026 Quota HUD Contributors
+directories:
+  output: dist
+  buildResources: build
+files:
+  - src/**/*
+  - package.json
+  - build/tray.png
+  - build/icon.png
+asar: false
+extraResources:
+  - from: build/tray.png
+    to: tray.png
+  - from: build/icon.png
+    to: icon.png
+compression: maximum
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: QuotaHUD-${version}.exe
+portable:
+  artifactName: QuotaHUD-${version}.exe
+  unicode: true
+  unpackDirName: QuotaHUD
+  requestExecutionLevel: user

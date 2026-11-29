@@ -1,0 +1,16 @@
+node_modules/
+dist/
+data/
+*.log
+dev.out
+dev.err
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+/hud-*.png
+/glass-*.png
+/corner-*.png
+/pack-*.png
+/.dsh-*.png

@@ -1,0 +1,19 @@
+{
+  "name": "quota-hud",
+  "version": "2.3.3",
+  "private": true,
+  "description": "Quota HUD - glass dashboard for AI subscription quotas",
+  "main": "src/main/main.js",
+  "author": "Quota HUD Contributors",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "pack:dir": "electron-builder --dir",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}
