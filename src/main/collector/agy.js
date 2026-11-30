@@ -28,16 +28,29 @@ function shimDir() {
 function parseQuota(text) {
   const windows = [];
   const lines = String(text || '').split(/\r?\n/);
-  let pool = '';
+  const poolName = (s) => String(s || '').replace(/\s*Models?\s*$/i, '').replace(/\s+and\s+/i, ' / ').trim();
+  const winName = (s) => String(s || '')
+    .replace(/\s*Limit Remaining\s*$/i, '')
+    .replace(/^Five Hour$/i, '5 小时')
+    .replace(/^Weekly$/i, '每周')
+    .trim();
   for (const line of lines) {
-    const t = line.trim();
-    if (!t) continue;
-    if (/^(Gemini|Claude|GPT)/i.test(t) && !/%/.test(t)) { pool = t.split(/[:：]/)[0].trim(); continue; }
-    const m = t.match(/(\d+(?:\.\d+)?)\s*%/);
-    if (!m) continue;
-    const label = t.split(/[:：]/)[0].replace(/%/g, '').trim() || '窗口';
-    const used = Math.max(0, Math.min(100, Number(m[1])));
-    windows.push({ name: (pool ? pool + ' · ' : '') + label, used, remaining: 100 - used, resetsAt: null });
+    const cols = line.split('\t').map((x) => x.trim());
+    if (cols.length < 3) continue;
+    const [poolRaw, labelRaw, valueRaw, resetRaw] = cols;
+    if (!poolRaw || !labelRaw) continue;
+    const m = valueRaw.match(/(\d+(?:\.\d+)?)\s*%/);
+    const disabled = !m && /disabled|unavailable|n\/a|—|^-$/i.test(valueRaw);
+    if (!m && !disabled) continue;
+    const remaining = m ? Math.max(0, Math.min(100, Number(m[1]))) : 0;
+    const reset = resetRaw && !/^1970-01-01/.test(resetRaw) ? resetRaw : null;
+    windows.push({
+      name: (poolName(poolRaw) ? poolName(poolRaw) + ' · ' : '') + (winName(labelRaw) || '窗口'),
+      used: m ? 100 - remaining : 0,
+      remaining,
+      disabled: !!disabled,
+      resetsAt: reset,
+    });
   }
   return windows;
 }
@@ -61,4 +74,4 @@ async function collectAgy({ timeoutMs = 26000 } = {}) {
   return { ok: true, windows, elapsedMs: Date.now() - t0 };
 }
 
-module.exports = { collectAgy, findAgy };
+module.exports = { collectAgy, findAgy, parseQuota };

@@ -2,7 +2,7 @@
 
 一个常驻桌面的 AI 订阅额度仪表盘：玻璃质感、无边框、贴边自动收起，汇总 Codex、Gemini、Claude、Copilot、OpenCode、WorkBuddy、豆包、AutoDL 等渠道的剩余额度，并支持 WorkBuddy / 豆包每日自动签到。
 
-> 当前版本：**2.3.4** · Windows 10/11 x64 · Electron + 原生 JavaScript，无前端框架。
+> 当前版本：**2.3.5** · Windows 10/11 x64 · Electron + 原生 JavaScript，无前端框架。
 
 ## 功能
 
@@ -67,7 +67,7 @@ npm start
 
 ```bash
 npm run dist
-# 产物：dist/QuotaHUD-2.3.4.exe
+# 产物：dist/QuotaHUD-2.3.5.exe
 ```
 
 打包为单文件 portable exe，运行后解压到临时目录；配置写入 exe 同级的 `data/`（`PORTABLE_EXECUTABLE_DIR`）。首次启动会自动创建配置。
@@ -79,7 +79,7 @@ portable exe 每次运行会解压到临时目录，开机自启建议复制到�
 ```powershell
 $dir = "$env:LOCALAPPDATA\Programs\QuotaHUD"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
-Copy-Item .\dist\QuotaHUD-2.3.4.exe "$dir\QuotaHUD.exe" -Force
+Copy-Item .\dist\QuotaHUD-2.3.5.exe "$dir\QuotaHUD.exe" -Force
 ```
 
 然后在“启动”文件夹创建快捷方式，目标为 `%LOCALAPPDATA%\Programs\QuotaHUD\QuotaHUD.exe`。完整步骤、卸载与旧版替换见 [docs/DEPLOY.md](docs/DEPLOY.md)。

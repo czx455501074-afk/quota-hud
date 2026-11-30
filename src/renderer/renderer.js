@@ -111,6 +111,10 @@ function windowRow(w) {
     return '<div class="win"><div class="win-top"><span class="win-name">' + esc(w.name) + '</span></div>' +
       '<div class="win-reset" style="color:var(--text);font-size:calc(var(--fs)*0.78)">' + esc(localizeDisplay(w.display)) + '</div></div>';
   }
+  if (w.disabled) {
+    return '<div class="win disabled"><div class="win-top"><span class="win-name">' + esc(w.name) +
+      '</span><span class="win-pct" style="color:var(--muted)">未开放</span></div></div>';
+  }
   const p = w.remaining;
   const reset = fmtReset(w.resetsAt);
   const limit = Number(w.limit);
@@ -255,7 +259,7 @@ function render(next) {
   const directCount = (src.direct || 0) + (src.wham || 0) + (src['codex-cli'] || 0) + (src['agy-cli'] || 0);
   const localCount = (src['plugin-auth'] || 0) + (src['magpie-key'] || 0);
   $('footLeft').textContent = 'MAGPIE ' + (src.magpie || 0) + ' · 直连 ' + directCount + (localCount ? ' · 本地 ' + localCount : '');
-  $('footRight').textContent = 'v2.3.4';
+  $('footRight').textContent = 'v2.3.5';
   updateCountdown();
   scheduleAutosize(cards);
 }
