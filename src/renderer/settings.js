@@ -61,6 +61,7 @@ function fill() {
   $('compact').checked = a.density === 'compact';
   $('columns').value = String(a.columns || 2);
   $('acrylic').checked = !!a.acrylic;
+  $('contentProtection').checked = !!a.contentProtection;
   $('autoMagpie').checked = src.autoDiscoverMagpie !== false;
   $('magpieTimeout').value = src.magpieTimeoutMs || 45000;
   $('refreshSeconds').value = b.refreshSeconds || 60;
@@ -215,6 +216,7 @@ function bind() {
   $('compact').onchange = (e) => queue({ appearance: { density: e.target.checked ? 'compact' : 'comfortable' } });
   $('columns').onchange = (e) => queue({ appearance: { columns: Number(e.target.value) } });
   $('acrylic').onchange = (e) => queue({ appearance: { acrylic: e.target.checked } });
+  $('contentProtection').onchange = (e) => queue({ appearance: { contentProtection: e.target.checked } });
   $('autoMagpie').onchange = (e) => queue({ sources: { autoDiscoverMagpie: e.target.checked } });
   $('magpieTimeout').onchange = (e) => queue({ sources: { magpieTimeoutMs: Number(e.target.value) } });
   $('refreshSeconds').onchange = (e) => queue({ behavior: { refreshSeconds: Number(e.target.value) } });

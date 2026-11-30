@@ -13,14 +13,14 @@ npm ci
 npm run dist
 ```
 
-产物：`dist\QuotaHUD-2.3.3.exe`（portable，约 110 MB）。
+产物：`dist\QuotaHUD-2.3.4.exe`（portable，约 110 MB）。
 
 ## 2. 安装到固定目录
 
 portable exe 运行时解压到 `%TEMP%\QuotaHUD`，直接把它放进启动文件夹会导致升级后路径不一致。推荐复制到用户程序目录：
 
 ```powershell
-$src = ".\dist\QuotaHUD-2.3.3.exe"
+$src = ".\dist\QuotaHUD-2.3.4.exe"
 $dir = "$env:LOCALAPPDATA\Programs\QuotaHUD"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 Copy-Item $src "$dir\QuotaHUD.exe" -Force
@@ -60,7 +60,7 @@ $s.Save()
 1. 退出旧版：托盘 → 退出；或在任务管理器结束旧的 `powershell.exe` / `wscript.exe` / `Quota HUD.exe`。
 2. 删除启动文件夹里的旧 `QuotaHUD.lnk`（如果它指向旧的 `.vbs` / `.ps1`）。
 3. 按第 2、3 节安装新版并创建快捷方式。
-4. 启动一次，确认托盘出现图标、页脚版本为 `v2.3.3`。
+4. 启动一次，确认托盘出现图标、页脚版本为 `v2.3.4`。
 5. 注销并重新登录，确认只启动一份。
 
 旧版 WPF 文件（`QuotaHud.ps1`、`Launch-QuotaHUD.vbs`、`HANDOFF.md`）不需要删除，但不要再被启动文件夹引用。
@@ -70,7 +70,7 @@ $s.Save()
 ```powershell
 # 退出正在运行的 Quota HUD
 Get-Process QuotaHUD -ErrorAction SilentlyContinue | Stop-Process -Force
-Copy-Item .\dist\QuotaHUD-2.3.3.exe "$env:LOCALAPPDATA\Programs\QuotaHUD\QuotaHUD.exe" -Force
+Copy-Item .\dist\QuotaHUD-2.3.4.exe "$env:LOCALAPPDATA\Programs\QuotaHUD\QuotaHUD.exe" -Force
 Start-Process "$env:LOCALAPPDATA\Programs\QuotaHUD\QuotaHUD.exe"
 ```
 
@@ -87,7 +87,8 @@ Remove-Item "$env:LOCALAPPDATA\Programs\QuotaHUD" -Recurse -Force
 ## 7. 企业/受控环境
 
 - 应用不写系统目录、不注册服务、不改注册表启动项（使用启动文件夹快捷方式）。
-- 实时背景截屏仅本机合成；如受控环境禁止屏幕捕获，关闭“背景模糊”即可。
+- 背景截屏仅本机合成；如受控环境禁止屏幕捕获，关闭“背景模糊”即可。
+- UU 远程/录屏需要看到 HUD 时，保持“外观 → 防止被截屏/录屏”关闭（默认）。
 - 代理：Magpie / 各渠道请求走系统代理；HUD 本身不提供代理配置。
 - 日志：开发构建可设置 `QUOTA_HUD_DEBUG=1` 输出到临时目录；发布版不写日志文件。
 
@@ -97,7 +98,8 @@ Remove-Item "$env:LOCALAPPDATA\Programs\QuotaHUD" -Recurse -Force
 | --- | --- |
 | 启动后无窗口 | 检查托盘图标；右键 → 显示主窗口。单实例锁会阻止第二个进程。 |
 | 托盘图标空白 | 确认 `build/tray.png` 被打包；重新 `npm run dist`。 |
-| 任务栏出现图标 | 2.3.3 起主窗 `skipTaskbar: true`；若仍出现，确认运行的是新 exe。 |
+| 任务栏出现图标 | 2.3.4 起主窗 `skipTaskbar: true`；若仍出现，确认运行的是新 exe。 |
 | 窗口灰白 | 关闭“系统亚克力”，打开“背景模糊”，玻璃浓度调到 0.3–0.5。 |
+| UU 远程看不到窗口 | 设置 → 外观 → 关闭“防止被截屏/录屏”；默认已关闭。 |
 | 贴边不收起 | 打开“行为 → 贴边自动收起”；确认没有被其他置顶窗口遮挡。 |
 | 签到失败 | 看设置 → 签到 → 最近结果；活动未开放会显示“不可用”，30 分钟后重试。 |

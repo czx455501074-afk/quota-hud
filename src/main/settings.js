@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const DEFAULTS = {
-  version: 7,
+  version: 8,
   appearance: {
     fontFamily: '"Microsoft YaHei UI", "Segoe UI", "Bahnschrift", sans-serif',
     fontSize: 13,
@@ -16,6 +16,7 @@ const DEFAULTS = {
     backgroundImage: '',
     backgroundFit: 'cover',
     acrylic: false,
+    contentProtection: false,
     columns: 0,
     density: 'comfortable',
     showGrid: true,
@@ -99,6 +100,13 @@ function load() {
     current.appearance.panelAlpha = 0.38;
     current.appearance.cardAlpha = 0.46;
     current.appearance.blur = 26;
+    save(current);
+  }
+  if (rawVersion < 8) {
+    // v8: content protection hides the window from remote control / screen capture.
+    // Default it off so UU Remote, recordings and screenshots can see the HUD.
+    current.version = 8;
+    current.appearance.contentProtection = false;
     save(current);
   }
   return current;

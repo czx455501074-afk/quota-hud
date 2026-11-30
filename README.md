@@ -2,11 +2,11 @@
 
 一个常驻桌面的 AI 订阅额度仪表盘：玻璃质感、无边框、贴边自动收起，汇总 Codex、Gemini、Claude、Copilot、OpenCode、WorkBuddy、豆包、AutoDL 等渠道的剩余额度，并支持 WorkBuddy / 豆包每日自动签到。
 
-> 当前版本：**2.3.3** · Windows 10/11 x64 · Electron + 原生 JavaScript，无前端框架。
+> 当前版本：**2.3.4** · Windows 10/11 x64 · Electron + 原生 JavaScript，无前端框架。
 
 ## 功能
 
-- **玻璃 HUD**：无边框、圆角、实时截屏背景模糊（窗口自身不会被截入），玻璃浓度、卡片浓度、模糊半径、主题色均可调。
+- **玻璃 HUD**：无边框、圆角、启动/贴边时截屏背景模糊；默认不做内容保护，UU 远程、录屏和截图都能看到。玻璃浓度、卡片浓度、模糊半径、主题色均可调。
 - **贴边自动收起**：拖到屏幕上/下/左/右边缘后只留一条细流光把手；鼠标悬停滑出，移开自动缩回。四边使用同一套有符号距离判定，拖过头也能触发。
 - **自动列数**：按窗口宽度在 1/2/3 列之间自动切换，也可手动锁定。
 - **多来源额度**：Magpie 为主源；Magpie 不在线时走各渠道的直连托底；也支持手动添加任意 OpenAI 兼容 / 自定义 HTTP 渠道。
@@ -67,7 +67,7 @@ npm start
 
 ```bash
 npm run dist
-# 产物：dist/QuotaHUD-2.3.3.exe
+# 产物：dist/QuotaHUD-2.3.4.exe
 ```
 
 打包为单文件 portable exe，运行后解压到临时目录；配置写入 exe 同级的 `data/`（`PORTABLE_EXECUTABLE_DIR`）。首次启动会自动创建配置。
@@ -79,7 +79,7 @@ portable exe 每次运行会解压到临时目录，开机自启建议复制到�
 ```powershell
 $dir = "$env:LOCALAPPDATA\Programs\QuotaHUD"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
-Copy-Item .\dist\QuotaHUD-2.3.3.exe "$dir\QuotaHUD.exe" -Force
+Copy-Item .\dist\QuotaHUD-2.3.4.exe "$dir\QuotaHUD.exe" -Force
 ```
 
 然后在“启动”文件夹创建快捷方式，目标为 `%LOCALAPPDATA%\Programs\QuotaHUD\QuotaHUD.exe`。完整步骤、卸载与旧版替换见 [docs/DEPLOY.md](docs/DEPLOY.md)。
@@ -107,8 +107,8 @@ Copy-Item .\dist\QuotaHUD-2.3.3.exe "$dir\QuotaHUD.exe" -Force
 
 - 所有凭据只在本机内存中使用；仓库与日志不包含 API Key、Cookie、Token。
 - 豆包 Cookie 解密依赖 Windows DPAPI，仅当前用户可解密；不会上传。
-- 实时背景截屏只用于本机窗口合成，截屏结果不落盘、不发送。
-- 主窗口设置 `setContentProtection(true)`，避免把自己截进背景。
+- 背景截屏只用于本机窗口合成，截屏结果不落盘、不发送。
+- 默认关闭内容保护（`setContentProtection(false)`），所以 UU 远程、录屏和截图可以看到 HUD；开启“防止被截屏/录屏”后窗口会从捕获中隐藏，并改为每 0.9 秒截屏刷新背景。
 - 仓库不包含任何个人账号、邮箱、绝对路径或测试截图。
 
 ## 目录结构
@@ -131,7 +131,10 @@ docs/                  # 部署与数据源说明
 ## 常见问题
 
 **窗口发灰 / 背景不模糊**
-设置 → 外观 → 打开“背景模糊”，玻璃浓度调低；若系统开启了“透明效果”关闭，实时截屏仍可用。原生“系统亚克力”在部分 Windows 构建会呈灰底，默认关闭。
+设置 → 外观 → 打开“背景模糊”，玻璃浓度调低。原生“系统亚克力”在部分 Windows 构建会呈灰底，默认关闭。
+
+**UU 远程 / 录屏看不到窗口**
+设置 → 外观 → 关闭“防止被截屏/录屏”。该开关默认关闭；开启后 Windows 会把窗口从屏幕捕获中排除，远程控制自然看不到。
 
 **贴边不收起**
 确认“行为 → 贴边自动收起”开启；拖到边缘后松手，窗口应在 300ms 内缩入。若被其他置顶窗口遮挡，先在“行为”中打开“窗口置顶”。

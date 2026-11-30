@@ -255,7 +255,7 @@ function render(next) {
   const directCount = (src.direct || 0) + (src.wham || 0) + (src['codex-cli'] || 0) + (src['agy-cli'] || 0);
   const localCount = (src['plugin-auth'] || 0) + (src['magpie-key'] || 0);
   $('footLeft').textContent = 'MAGPIE ' + (src.magpie || 0) + ' · 直连 ' + directCount + (localCount ? ' · 本地 ' + localCount : '');
-  $('footRight').textContent = 'v2.3.3';
+  $('footRight').textContent = 'v2.3.4';
   updateCountdown();
   scheduleAutosize(cards);
 }

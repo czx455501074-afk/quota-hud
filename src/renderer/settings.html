@@ -41,8 +41,8 @@
         <div class="field"><label>字号 <b id="fontSizeVal"></b></label><input id="fontSize" type="range" min="11" max="18" step="1" /></div>
         <div class="field"><label>玻璃浓度（越低越通透） <b id="panelAlphaVal"></b></label><input id="panelAlpha" type="range" min="0.15" max="0.92" step="0.01" /></div>
         <div class="field"><label>卡片浓度 <b id="cardAlphaVal"></b></label><input id="cardAlpha" type="range" min="0.1" max="0.95" step="0.01" /></div>
-        <div class="field"><label>背景模糊（实时截屏） <b id="blurVal"></b></label><input id="blur" type="range" min="0" max="48" step="1" />
-        <p class="hint">背景来自窗口后方的实时截屏，窗口本身不会被截入；数值越大越模糊。</p></div>
+        <div class="field"><label>背景模糊（截屏背景） <b id="blurVal"></b></label><input id="blur" type="range" min="0" max="48" step="1" />
+        <p class="hint">启动和贴边时截取窗口后方画面；开启“防止被截屏/录屏”后每 0.9 秒刷新。数值越大越模糊。</p></div>
         <div class="field"><label>圆角 <b id="radiusVal"></b></label><input id="radius" type="range" min="0" max="28" step="1" /></div>
         <div class="field"><label>强调色</label><div class="row"><input id="accent" type="color" /><span class="hint">用于选中态、进度条与高亮</span></div></div>
         <div class="field"><label>主题色板 <span class="hint">16 色预设，点击即应用</span></label><div class="swatches" id="swatches"></div></div>
@@ -53,6 +53,8 @@
         <div class="field inline"><label>紧凑密度</label><label class="switch"><input id="compact" type="checkbox" /><span></span></label></div>
         <div class="field"><label>列数</label><select id="columns"><option value="0">自动（随窗口宽度）</option><option value="1">单列</option><option value="2">双列</option><option value="3">三列</option></select></div>
         <div class="field"><label>系统亚克力（部分环境呈灰底）</label><label class="switch"><input id="acrylic" type="checkbox" /><span></span></label></div>
+        <div class="field inline"><label>防止被截屏/录屏</label><label class="switch"><input id="contentProtection" type="checkbox" /><span></span></label></div>
+        <p class="hint">默认关闭，UU 远程、录屏和截图可以看到 HUD；开启后窗口会从屏幕捕获中隐藏。</p>
       </section>
 
       <section class="panel" data-panel="sources">
@@ -117,7 +119,7 @@
       </section>
 
       <section class="panel" data-panel="about">
-        <p class="about-title">Quota HUD 2.3.3</p>
+        <p class="about-title">Quota HUD 2.3.4</p>
         <p class="hint">玻璃质感双列额度面板。主源为 Magpie（<code>magpie quota --json</code>），并为每个渠道保留直连托底与上次成功缓存。</p>
         <ul class="about-list">
           <li>Codex：本地 <code>codex app-server</code> 或 Magpie</li>

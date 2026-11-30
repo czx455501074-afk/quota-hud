@@ -45,6 +45,7 @@ let backdropTimer = null;
 let backdropDebounce = null;
 let backdropBusy = false;
 let lastBackdrop = null;
+let lastContentProtection = null;
 let movedCount = 0;
 let snapCount = 0;
 let dockEdge = null;
@@ -151,15 +152,14 @@ function createMainWindow() {
     opts.y = b.y;
   }
   mainWin = new BrowserWindow(opts);
-  // Keep the HUD out of screen captures so the blurred backdrop never feeds back on itself.
-  try { mainWin.setContentProtection(true); } catch {}
   mainWin.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 
-  mainWin.once('ready-to-show', () => {
+  mainWin.once('ready-to-show', async () => {
     applyWindowSettings();
+    if (!settings.appearance.contentProtection) await captureBackdrop({ hidden: true });
     if (!settings.behavior.startMinimized) mainWin.show();
     applyWindowShape(mainWin);
-    startBackdrop();
+    if (settings.appearance.contentProtection) startBackdrop();
   });
   const onWindowMove = () => {
     movedCount++;
@@ -168,16 +168,15 @@ function createMainWindow() {
     scheduleBoundsSave();
     clearTimeout(snapTimer);
     snapTimer = setTimeout(() => handleMoveEnd(), 220);
-    scheduleBackdrop();
   };
   mainWin.on('move', onWindowMove);
   mainWin.on('moved', onWindowMove);
-  mainWin.on('resized', () => { scheduleBoundsSave(); scheduleShape(mainWin); scheduleBackdrop(); });
+  mainWin.on('resized', () => { scheduleBoundsSave(); scheduleShape(mainWin); });
   mainWin.on('will-resize', () => { lastUserResize = Date.now(); });
   mainWin.on('close', (e) => {
     if (!quitting && settings.behavior.closeToTray) { e.preventDefault(); mainWin.hide(); }
   });
-  mainWin.on('show', startBackdrop);
+  mainWin.on('show', () => { if (settings.appearance.contentProtection) startBackdrop(); });
   mainWin.on('hide', stopBackdrop);
   mainWin.on('closed', () => { stopBackdrop(); mainWin = null; });
   mainWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
@@ -398,8 +397,10 @@ function scheduleBackdrop(delay = 140) {
   backdropDebounce = setTimeout(() => { backdropDebounce = null; captureBackdrop(); }, delay);
 }
 
-async function captureBackdrop() {
-  if (backdropBusy || !mainWin || mainWin.isDestroyed() || !mainWin.isVisible()) return;
+async function captureBackdrop({ hidden = false } = {}) {
+  if (backdropBusy || !mainWin || mainWin.isDestroyed()) return;
+  if (!hidden && !mainWin.isVisible()) return;
+  if (!hidden && !settings.appearance.contentProtection) return; // never capture the visible HUD into its own backdrop
   if (dockEdge && !dockRevealed) return; // fully tucked away, nothing visible to blur
   backdropBusy = true;
   try {
@@ -439,9 +440,9 @@ async function captureBackdrop() {
 function startBackdrop() {
   stopBackdrop();
   if (!mainWin || mainWin.isDestroyed()) return;
+  if (!settings.appearance.contentProtection) return;
   backdropTimer = setInterval(captureBackdrop, 900);
   captureBackdrop();
-  setTimeout(captureBackdrop, 350);
 }
 
 function applyWindowSettings() {
@@ -449,6 +450,11 @@ function applyWindowSettings() {
   if (mainWin && !mainWin.isDestroyed()) {
     try { mainWin.setOpacity(Math.max(0.35, Math.min(1, Number(b.opacity) || 1))); } catch {}
     try { mainWin.setAlwaysOnTop(!!b.alwaysOnTop, 'pop-up-menu'); } catch {}
+    try { mainWin.setContentProtection(!!a.contentProtection); } catch {}
+    if (lastContentProtection !== !!a.contentProtection) {
+      lastContentProtection = !!a.contentProtection;
+      if (a.contentProtection) startBackdrop(); else stopBackdrop();
+    }
     if (a.acrylic && HAS_MATERIAL) { try { mainWin.setBackgroundMaterial('acrylic'); } catch {} }
     applyWindowShape(mainWin);
   }
