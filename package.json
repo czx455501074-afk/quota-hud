@@ -1,6 +1,6 @@
 {
   "name": "quota-hud",
-  "version": "2.3.11",
+  "version": "2.3.12",
   "private": true,
   "description": "Quota HUD - glass dashboard for AI subscription quotas",
   "main": "src/main/main.js",

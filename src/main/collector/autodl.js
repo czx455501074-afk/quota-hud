@@ -36,7 +36,131 @@ async function readGpu(domain) {
   } catch { return null; }
 }
 
-async function readUsage(token, uuid) {
+// --- GPU via the instance's Jupyter kernel (no deps: Node 22 global WebSocket) ---
+// AutoDL 的网页接口不暴露 GPU 利用率/显存；实例内 Jupyter 一定在跑，借它执行一次
+// nvidia-smi 就能同时拿到利用率与显存，不必要求用户先开 6006 自定义服务。
+const kernelCache = new Map(); // uuid -> kernel id
+
+function wsExec(wsUrl, code, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let out = '', err = '';
+    let ws;
+    const timer = setTimeout(() => { try { ws && ws.close(); } catch {} reject(new Error('ws timeout')); }, timeoutMs);
+    const finish = (v) => { clearTimeout(timer); try { ws && ws.close(); } catch {} resolve(v); };
+    try { ws = new WebSocket(wsUrl); } catch (e) { clearTimeout(timer); reject(e); return; }
+    ws.onopen = () => {
+      ws.send(JSON.stringify({
+        header: { msg_id: 'qhud-' + Date.now(), username: '', session: 'qhud', msg_type: 'execute_request', version: '5.3', date: new Date().toISOString() },
+        parent_header: {}, metadata: {}, channel: 'shell', buffers: [],
+        content: { code, silent: false, store_history: false, user_expressions: {}, allow_stdin: false, stop_on_error: true },
+      }));
+    };
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : String(ev.data)); } catch { return; }
+      const t = m && m.header && m.header.msg_type;
+      if (!t) return;
+      if (t === 'stream' && m.content) { if (m.content.name === 'stderr') err += m.content.text || ''; else out += m.content.text || ''; }
+      else if (t === 'error' && m.content) { err += String(m.content.ename || 'error') + ': ' + String(m.content.evalue || ''); }
+      else if (t === 'status' && m.content && m.content.execution_state === 'idle') finish({ out, err });
+    };
+    ws.onerror = () => { clearTimeout(timer); try { ws && ws.close(); } catch {} reject(new Error('ws error')); };
+  });
+}
+
+async function jupyterKernel(base, jwt, uuid, fresh) {
+  if (!fresh && kernelCache.has(uuid)) return kernelCache.get(uuid);
+  const res = await fetch(base + '/api/kernels', {
+    method: 'POST',
+    headers: { Authorization: 'token ' + jwt, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'python3' }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!res.ok) throw new Error('kernel http ' + res.status);
+  const j = await res.json();
+  if (!j || !j.id) throw new Error('kernel no id');
+  kernelCache.set(uuid, j.id);
+  return j.id;
+}
+
+async function readGpuJupyter(uuid, domain, jwt) {
+  const d = String(domain || '').trim();
+  const t = String(jwt || '').trim();
+  if (!d || !t) return null;
+  const base = 'https://' + d.replace(/\/+$/, '');
+  const code = 'import subprocess;print(subprocess.run(["nvidia-smi","--query-gpu=name,utilization.gpu,memory.used,memory.total","--format=csv,noheader,nounits"],capture_output=True,text=True).stdout.strip())';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const kid = await jupyterKernel(base, t, uuid, attempt > 0);
+      const wsUrl = 'wss://' + d.replace(/\/+$/, '') + '/api/kernels/' + kid + '/channels?token=' + encodeURIComponent(t);
+      const r = await wsExec(wsUrl, code, 12000);
+      const line = String(r.out || '').split('\n').map((s) => s.trim()).filter(Boolean).pop();
+      if (!line) throw new Error('no output ' + String(r.err || '').slice(0, 80));
+      const parts = line.split(',').map((s) => s.trim());
+      if (parts.length < 4) throw new Error('bad csv');
+      const util = num(parts[1]);
+      const usedMib = num(parts[2]);
+      const totalMib = num(parts[3]);
+      if (totalMib === null || usedMib === null) throw new Error('bad numbers');
+      const totalBytes = totalMib * 1024 * 1024;
+      const usedBytes = usedMib * 1024 * 1024;
+      return {
+        name: parts[0] || null,
+        utilPercent: util === null ? null : Math.round(util),
+        totalBytes, usedBytes,
+        totalGb: gb(totalBytes), usedGb: gb(usedBytes),
+        source: 'jupyter',
+      };
+    } catch (e) {
+      kernelCache.delete(uuid);
+    }
+  }
+  return null;
+}
+
+// --- GPU via AutoPanel monitor API ---
+// 实例自带的 AutoPanel（jupyter_domain 那个域）暴露 GET /autopanel/v1/monitor，
+// 返回最近 80 个 5 秒采样：data.nl[].n.g[0] = { m: 显存已用 MiB, u: 利用率 % }，
+// 认证只需把 snapshot 的 jupyter_token 放进 AutodlAutoPanelToken 头。
+// 这是唯一稳定拿到「利用率 + 显存」的通道：网页控制台接口不带 GPU 字段，
+// 6006 自定义服务要用户手动开，Jupyter kernel 在这个域上会被 AutoPanel 拦掉。
+async function readGpuPanel(uuid, domain, jwt) {
+  const d = String(domain || '').trim();
+  const t = String(jwt || '').trim();
+  if (!d || !t) return null;
+  const base = 'https://' + d.replace(/\/+$/, '');
+  try {
+    const res = await fetch(base + '/autopanel/v1/monitor', {
+      headers: { AutodlAutoPanelToken: t },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const payload = await res.json();
+    if (!payload || payload.code !== 'success') return null;
+    const nl = (payload.data && payload.data.nl) || [];
+    let last = null;
+    for (let i = nl.length - 1; i >= 0; i--) {
+      const s = nl[i];
+      if (s && s.n && Array.isArray(s.n.g) && s.n.g.length) { last = s; break; }
+    }
+    if (!last) return null;
+    const g0 = last.n.g[0] || {};
+    const usedMib = num(g0.m);
+    const util = num(g0.u);
+    if (usedMib === null) return null;
+    const usedBytes = usedMib * 1024 * 1024;
+    const gpuTotal = num((payload.data && payload.data.sys && payload.data.sys.g_num)) || null;
+    return {
+      name: null,
+      utilPercent: util === null ? null : Math.round(util),
+      usedBytes, totalBytes: null,
+      usedGb: gb(usedBytes), totalGb: null,
+      gpuCount: gpuTotal,
+      source: 'panel',
+    };
+  } catch { return null; }
+}
+
+async function readUsage(token, uuid, status) {
   try {
     const res = await fetch(BASE() + '/snapshot?instance_uuid=' + encodeURIComponent(uuid), {
       headers: { Authorization: token }, signal: AbortSignal.timeout(15000),
@@ -44,7 +168,14 @@ async function readUsage(token, uuid) {
     const payload = JSON.parse(await res.text());
     if (payload.code !== 'Success') return null;
     const u = payload.data?.usage_info || {};
+    const running = String(status || '').toLowerCase() === 'running';
     const monitorPort = num(payload.data?.service_6006_port) || 0;
+    let gpu = null;
+    if (running) {
+      if (monitorPort > 0) gpu = await readGpu(payload.data?.service_6006_domain);
+      if (!gpu) gpu = await readGpuPanel(uuid, payload.data?.jupyter_domain, payload.data?.jupyter_token);
+      if (!gpu) gpu = await readGpuJupyter(uuid, payload.data?.jupyter_domain, payload.data?.jupyter_token);
+    }
     return {
       cpuPercent: num(u.cpu_usage_percent),
       memPercent: num(u.mem_usage_percent),
@@ -56,7 +187,7 @@ async function readUsage(token, uuid) {
       gpuName: payload.data?.snapshot_gpu_alias_name || null,
       validAt: u.valid_at || null,
       monitorPort,
-      gpu: monitorPort > 0 ? await readGpu(payload.data?.service_6006_domain) : null,
+      gpu,
     };
   } catch { return null; }
 }
@@ -105,7 +236,7 @@ async function collectAutoDL(settings) {
         usage: null,
       };
       // Snapshot data survives shutdown; keep it so a stopped box still shows its last load.
-      rec.usage = await readUsage(token, rec.uuid);
+      rec.usage = await readUsage(token, rec.uuid, rec.status);
       return rec;
     }));
     return { ok: true, instances, wallet: await walletPromise, elapsedMs: Date.now() - t0 };

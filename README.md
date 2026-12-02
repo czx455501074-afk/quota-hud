@@ -1,4 +1,4 @@
-# Quota HUD 2.3.11
+# Quota HUD 2.3.12
 
 Windows 桌面悬浮仪表盘，聚合 AI 订阅额度、API 余额与 AutoDL 实例状态。Electron + 原生 JS，无框架、无打包器。
 
@@ -15,7 +15,8 @@ Windows 桌面悬浮仪表盘，聚合 AI 订阅额度、API 余额与 AutoDL �
 - **任何机器可用**：自动发现 Magpie 供应商与本地登录态；没有 Magpie 时，在设置页的来源目录里添加渠道（API Key / Cookie / 自定义 HTTP + JSON 字段映射）。
 - **来源目录（v2.3.8）**：设置 → 数据源以品牌按钮网格展示 64 个供应商与中转站，顶部可搜索名称；点入单独详情页，按官方文档只显示必须手填的字段；已经出额度的来源按钮显示绿点，已添加的手动渠道行也带绿点。
 - **官方字段预设（v2.3.8）**：每个来源按官方文档只显示必须手填的字段；Base URL、区域、API 版本、域名等能预设的字段自动填好并折叠到「高级设置」，多数渠道只填一个 API Key 即可保存查询。输入框标签统一为「中文（English）」。
-- **AutoDL GPU 行（v2.3.10）**：AutoDL 网页接口只提供 GPU 型号与卡数，不提供利用率/显存；实例未开启 6006 自定义服务时 GPU 行显示「未监控」并附悬停说明，不再显示裸 `—`。
+- **AutoDL GPU 利用率与显存（v2.3.12）**：实例运行时读实例自带 AutoPanel 的监控接口 `GET https://<jupyter_domain>/autopanel/v1/monitor`（请求头 `AutodlAutoPanelToken: <jupyter_token>`，5 秒一个采样点，取最新一条 `data.nl[].n.g[0]` 的 `u` 利用率与 `m` 显存已用 MiB），卡片显示 `100% · 31.1G`；开了 6006 自定义服务时优先用它的 `/system_stats`，能额外拿到显存总量显示 `12.4/32G`。都读不到才显示「未监控」，关机仍显示 `—`。
+- **AutoDL GPU 行（v2.3.10）**：AutoDL 网页接口只提供 GPU 型号与卡数，不提供利用率/显存，因此 GPU 数据一律取自实例内部；实例未开 6006、Jupyter 也不可达时显示「未监控」并附悬停说明。
 - **路由工具余额（v2.3.9）**：自动发现本机 CC Switch、CLIProxyAPI、Codex Router 中配置的供应商，读取 Base URL 与 Key 后按 one-api / OpenAI 计费接口查询余额；未安装或无配置时静默跳过，卡片来源标注「CC Switch」「CLIProxyAPI」「Codex Router」。
 - **单实例（v2.3.11）**：除 Electron 自身的 userData 锁，另在 `%APPDATA%/QuotaHUD/instance.lock` 加跨副本锁 —— 便携版（exe 同级 data）与安装版（`%APPDATA%/quota-hud`）不会再各起一个；开发模式（`electron .`）与 `QHUD_ALLOW_MULTI=1` 豁免，便于联调。
 - **设置页**：字体、字号、面板/卡片不透明度、模糊、圆角、强调色、背景图、网格、密度、列数（自动/1/2/3）、亚克力开关、刷新间隔、置顶、自启、关到托盘、来源目录管理。

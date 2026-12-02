@@ -210,12 +210,13 @@ function renderInstance(it) {
   const running = it.status === 'running';
   const u = it.usage;
   const gpu = [it.usage?.gpuName || it.gpu, it.gpuAmount ? 'x' + it.gpuAmount : ''].filter(Boolean).join(' ');
+  const gpuText = u && u.gpu ? ((u.gpu.utilPercent == null ? '' : u.gpu.utilPercent + '% · ') + u.gpu.usedGb + (u.gpu.totalGb == null ? 'G' : '/' + u.gpu.totalGb + 'G')) : '';
   const metrics = u ? [
     ['CPU', u.cpuPercent == null ? '—' : Math.round(u.cpuPercent) + '%'],
     ['MEM', u.memUsedGb == null ? '—' : u.memUsedGb + '/' + (u.memLimitGb ?? '?') + 'G'],
     ['DISK', u.diskUsedGb == null ? '—' : u.diskUsedGb + '/' + (u.diskTotalGb ?? '?') + 'G'],
-    ['GPU', u.gpu ? u.gpu.usedGb + '/' + u.gpu.totalGb + 'G' : (running ? (u.monitorPort ? '读取失败' : '未监控') : '—'),
-      u.gpu ? '显存占用（实例内自定义服务 6006）' : (running ? 'AutoDL 网页接口不提供 GPU 利用率/显存；在实例内开启「自定义服务」6006 端口（如 ComfyUI）后这里显示显存占用。利用率请在实例内 nvidia-smi 查看。' : '实例已关机')],
+    ['GPU', gpuText || (running ? (u.monitorPort ? '读取失败' : '未监控') : '—'),
+      gpuText ? (u.gpu.source === 'panel' ? '利用率 / 显存已用（实例内 AutoPanel 监控接口，5 秒采样）' : u.gpu.source === 'jupyter' ? '利用率 / 显存（实例内 Jupyter 执行 nvidia-smi）' : '显存占用（实例内 6006 自定义服务）') : (running ? '实例内 AutoPanel 监控与 6006 自定义服务都读不到 GPU；确认实例已完全启动。' : '实例已关机')],
   ] : [];
   return '<div class="inst">' +
     '<div class="inst-head"><span class="dot" style="--accent:' + (running ? 'var(--ok)' : 'var(--faint)') + '"></span>' +
@@ -273,7 +274,8 @@ function render(next) {
   const localCount = (src['plugin-auth'] || 0) + (src['magpie-key'] || 0);
   const routerCount = Object.keys(src).filter((k) => k.startsWith('router:')).reduce((n, k) => n + src[k], 0);
   $('footLeft').textContent = 'MAGPIE ' + (src.magpie || 0) + ' · 直连 ' + directCount + (localCount ? ' · 本地 ' + localCount : '') + (routerCount ? ' · 路由 ' + routerCount : '');
-  $('footRight').textContent = 'v2.3.11';
+  const ver = m && m.version ? String(m.version) : '';
+  if (ver) $('footRight').textContent = 'v' + ver;
   updateCountdown();
   scheduleAutosize(cards);
 }
