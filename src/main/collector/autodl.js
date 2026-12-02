@@ -44,6 +44,7 @@ async function readUsage(token, uuid) {
     const payload = JSON.parse(await res.text());
     if (payload.code !== 'Success') return null;
     const u = payload.data?.usage_info || {};
+    const monitorPort = num(payload.data?.service_6006_port) || 0;
     return {
       cpuPercent: num(u.cpu_usage_percent),
       memPercent: num(u.mem_usage_percent),
@@ -54,7 +55,8 @@ async function readUsage(token, uuid) {
       pricePerHour: yuan(num(payload.data?.payg_price)),
       gpuName: payload.data?.snapshot_gpu_alias_name || null,
       validAt: u.valid_at || null,
-      gpu: await readGpu(payload.data?.service_6006_domain),
+      monitorPort,
+      gpu: monitorPort > 0 ? await readGpu(payload.data?.service_6006_domain) : null,
     };
   } catch { return null; }
 }

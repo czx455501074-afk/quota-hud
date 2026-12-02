@@ -6,6 +6,7 @@ const { pathToFileURL } = require('node:url');
 const store = require('./settings');
 const { Collector } = require('./collector');
 const { CheckinService } = require('./checkin');
+const logger = require('./logger');
 const os = require('node:os');
 
 // Portable build: keep config/cache next to the exe instead of %APPDATA%.
@@ -16,14 +17,21 @@ if (process.env.PORTABLE_EXECUTABLE_DIR) {
   } catch {}
 }
 
-const BOOT_LOG = path.join(process.env.TEMP || '.', 'quota-hud-boot.log');
-function bootLog(msg) {
-  try { fs.appendFileSync(BOOT_LOG, new Date().toISOString() + ' ' + msg + '\n'); } catch {}
-}
-process.on('uncaughtException', (e) => bootLog('uncaught: ' + (e && e.stack ? e.stack : e)));
-process.on('unhandledRejection', (e) => bootLog('rejection: ' + (e && e.stack ? e.stack : e)));
+process.on('uncaughtException', (e) => {
+  logger.error('process', 'uncaughtException', e && e.stack ? e.stack : e);
+});
+process.on('unhandledRejection', (e) => {
+  logger.error('process', 'unhandledRejection', e && e.stack ? e.stack : e);
+});
+logger.init();
 
 const APP_ID = 'com.quotahud.app';
+// Portable launcher keeps a stable path; process.execPath is the throwaway temp payload.
+const AUTOSTART_PATH = (() => {
+  const raw = process.env.PORTABLE_EXECUTABLE_FILE;
+  if (!raw) return process.execPath;
+  return path.isAbsolute(raw) ? path.normalize(raw) : path.join(process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(raw), raw);
+})();
 // DWM acrylic only exists on Windows 11 22H2+; on Win10 it renders white/black.
 const WIN_BUILD = process.platform === 'win32' ? (Number(os.release().split('.')[2]) || 0) : 0;
 const HAS_MATERIAL = WIN_BUILD >= 22621;
@@ -40,7 +48,12 @@ let quitting = false;
 let snapTimer = null;
 let snapAnim = null;
 let snapAnimating = false;
-let shapeTimer = null;
+const shapeTimers = new WeakMap();
+const shapeKeys = new WeakMap();
+let appliedOpacity = null;
+let appliedTop = null;
+let appliedMaterial = null;
+let appliedSettingsMaterial = null;
 let backdropTimer = null;
 let backdropDebounce = null;
 let backdropBusy = false;
@@ -63,6 +76,52 @@ function traceDock(ev, extra) {
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) { app.exit(0); }
+
+// Cross-copy single instance. The Electron lock above is scoped to userData, so a
+// second copy with a different data dir (portable next to its exe vs installed in
+// %APPDATA%) would still start. This lock lives in %APPDATA%/QuotaHUD and covers
+// every packaged copy. Dev runs (electron .) and QHUD_ALLOW_MULTI=1 are exempt.
+let instanceLockPath = null;
+function acquireGlobalInstanceLock() {
+  if (!app.isPackaged) return true;
+  if (process.env.QHUD_ALLOW_MULTI === '1') return true;
+  try {
+    const dir = path.join(app.getPath('appData'), 'QuotaHUD');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'instance.lock');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const fd = fs.openSync(file, 'wx');
+        fs.writeSync(fd, String(process.pid));
+        fs.closeSync(fd);
+        instanceLockPath = file;
+        return true;
+      } catch (e) {
+        if (e.code !== 'EEXIST') return true;
+        let pid = 0;
+        try { pid = Number(fs.readFileSync(file, 'utf8').trim()) || 0; } catch {}
+        let alive = false;
+        if (pid && pid !== process.pid) { try { process.kill(pid, 0); alive = true; } catch {} }
+        if (alive) return false;
+        try { fs.unlinkSync(file); } catch {}
+      }
+    }
+    return false;
+  } catch { return true; }
+}
+function releaseGlobalInstanceLock() {
+  if (!instanceLockPath) return;
+  try {
+    const pid = Number(fs.readFileSync(instanceLockPath, 'utf8').trim()) || 0;
+    if (pid === process.pid) fs.unlinkSync(instanceLockPath);
+  } catch {}
+  instanceLockPath = null;
+}
+if (gotLock && !acquireGlobalInstanceLock()) {
+  logger.info('app', 'another copy is already running, exiting');
+  app.exit(0);
+}
+process.on('exit', releaseGlobalInstanceLock);
 
 function send(win, channel, payload) {
   if (win && !win.isDestroyed()) { try { win.webContents.send(channel, payload); } catch {} }
@@ -104,16 +163,26 @@ function applyWindowShape(win) {
     // Do not call setShape([]) here: on Windows it resets the window to an opaque
     // white surface and the transparent corners become a gray rectangular fringe.
     // With acrylic off, CSS border-radius alone gives a clean antialiased corner.
-    if (!(settings?.appearance?.acrylic && HAS_MATERIAL)) return;
+    if (!(settings?.appearance?.acrylic && HAS_MATERIAL)) { shapeKeys.delete(win); return; }
     const b = win.getBounds();
     const radius = Math.max(0, Math.min(28, Number(settings?.appearance?.radius) || 18));
+    const key = b.width + 'x' + b.height + ':' + radius;
+    if (shapeKeys.get(win) === key) return;
+    shapeKeys.set(win, key);
+    logger.debug('window', 'setShape', { size: key, rows: b.height });
     win.setShape(roundedRegion(b.width, b.height, radius));
-  } catch (e) { bootLog('setShape failed: ' + (e && e.message)); }
+  } catch (e) {
+    logger.error('window', 'setShape failed', e && e.stack ? e.stack : e);
+  }
 }
 
 function scheduleShape(win) {
-  clearTimeout(shapeTimer);
-  shapeTimer = setTimeout(() => applyWindowShape(win), 90);
+  if (!win || win.isDestroyed()) return;
+  clearTimeout(shapeTimers.get(win));
+  shapeTimers.set(win, setTimeout(() => {
+    shapeTimers.delete(win);
+    applyWindowShape(win);
+  }, 140));
 }
 
 function clampToScreen(b) {
@@ -152,6 +221,10 @@ function createMainWindow() {
     opts.y = b.y;
   }
   mainWin = new BrowserWindow(opts);
+  appliedOpacity = null;
+  appliedTop = null;
+  appliedMaterial = null;
+  lastContentProtection = null;
   mainWin.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 
   mainWin.once('ready-to-show', async () => {
@@ -431,7 +504,6 @@ async function captureBackdrop({ hidden = false } = {}) {
     lastBackdrop = { url, width: w, height: h, at: Date.now() };
     send(mainWin, 'hud:backdrop', lastBackdrop);
   } catch (e) {
-    bootLog('backdrop failed: ' + (e && e.message ? e.message : e));
   } finally {
     backdropBusy = false;
   }
@@ -446,21 +518,46 @@ function startBackdrop() {
 }
 
 function applyWindowSettings() {
-  const a = settings.appearance, b = settings.behavior;
-  if (mainWin && !mainWin.isDestroyed()) {
-    try { mainWin.setOpacity(Math.max(0.35, Math.min(1, Number(b.opacity) || 1))); } catch {}
-    try { mainWin.setAlwaysOnTop(!!b.alwaysOnTop, 'pop-up-menu'); } catch {}
-    try { mainWin.setContentProtection(!!a.contentProtection); } catch {}
-    if (lastContentProtection !== !!a.contentProtection) {
-      lastContentProtection = !!a.contentProtection;
-      if (a.contentProtection) startBackdrop(); else stopBackdrop();
+  try {
+    const a = settings.appearance, b = settings.behavior;
+    if (mainWin && !mainWin.isDestroyed()) {
+      const opacity = Math.max(0.35, Math.min(1, Number(b.opacity) || 1));
+      if (appliedOpacity !== opacity) {
+        try { mainWin.setOpacity(opacity); appliedOpacity = opacity; }
+        catch (e) { logger.warn('window', 'setOpacity failed', e && e.message); }
+      }
+      const top = !!b.alwaysOnTop;
+      if (appliedTop !== top) {
+        try { mainWin.setAlwaysOnTop(top, 'pop-up-menu'); appliedTop = top; }
+        catch (e) { logger.warn('window', 'setAlwaysOnTop failed', e && e.message); }
+      }
+      if (lastContentProtection !== !!a.contentProtection) {
+        lastContentProtection = !!a.contentProtection;
+        try { mainWin.setContentProtection(!!a.contentProtection); }
+        catch (e) { logger.warn('window', 'setContentProtection failed', e && e.message); }
+        if (a.contentProtection) startBackdrop(); else stopBackdrop();
+      }
+      const wantMaterial = !!(a.acrylic && HAS_MATERIAL);
+      if (appliedMaterial !== wantMaterial) {
+        try { mainWin.setBackgroundMaterial(wantMaterial ? 'acrylic' : 'none'); appliedMaterial = wantMaterial; }
+        catch (e) { logger.warn('window', 'setBackgroundMaterial failed', e && e.message); }
+      }
+      scheduleShape(mainWin);
     }
-    if (a.acrylic && HAS_MATERIAL) { try { mainWin.setBackgroundMaterial('acrylic'); } catch {} }
-    applyWindowShape(mainWin);
-  }
-  if (settingsWin && !settingsWin.isDestroyed()) {
-    if (a.acrylic && HAS_MATERIAL) { try { settingsWin.setBackgroundMaterial('acrylic'); } catch {} }
-    applyWindowShape(settingsWin);
+    if (settingsWin && !settingsWin.isDestroyed()) {
+      const wantMaterial = !!(a.acrylic && HAS_MATERIAL);
+      if (appliedSettingsMaterial !== wantMaterial) {
+        try { settingsWin.setBackgroundMaterial(wantMaterial ? 'acrylic' : 'none'); appliedSettingsMaterial = wantMaterial; }
+        catch (e) { logger.warn('window', 'settings setBackgroundMaterial failed', e && e.message); }
+      }
+      scheduleShape(settingsWin);
+    }
+    logger.debug('window', 'applyWindowSettings', {
+      opacity: appliedOpacity, top: appliedTop, material: appliedMaterial,
+      acrylic: !!a.acrylic, radius: a.radius,
+    });
+  } catch (e) {
+    logger.error('window', 'applyWindowSettings failed', e && e.stack ? e.stack : e);
   }
 }
 
@@ -479,7 +576,8 @@ function createSettingsWindow() {
   });
   settingsWin.loadFile(path.join(__dirname, '..', 'renderer', 'settings.html'));
   settingsWin.once('ready-to-show', () => {
-    try { if (HAS_MATERIAL && settings.appearance.acrylic) settingsWin.setBackgroundMaterial('acrylic'); } catch {}
+    const wantMat = !!(HAS_MATERIAL && settings.appearance.acrylic);
+    try { settingsWin.setBackgroundMaterial(wantMat ? 'acrylic' : 'none'); appliedSettingsMaterial = wantMat; } catch (e) { logger.warn('window', 'settings initial material failed', e && e.message); }
     try { settingsWin.setAlwaysOnTop(true, 'pop-up-menu'); } catch {}
     settingsWin.show();
     settingsWin.moveTop();
@@ -487,7 +585,7 @@ function createSettingsWindow() {
     applyWindowShape(settingsWin);
   });
   settingsWin.on('resized', () => scheduleShape(settingsWin));
-  settingsWin.on('closed', () => { settingsWin = null; });
+  settingsWin.on('closed', () => { settingsWin = null; appliedSettingsMaterial = null; });
   settingsWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 
@@ -499,7 +597,7 @@ function buildTray() {
   ];
   let img = nativeImage.createEmpty();
   for (const p of iconCandidates) { if (p && fs.existsSync(p)) { img = nativeImage.createFromPath(p); if (!img.isEmpty()) break; } }
-  if (img.isEmpty()) { bootLog('tray skipped: no icon resources=' + process.resourcesPath); return; }
+  if (img.isEmpty()) return;
   tray = new Tray(img.resize({ width: 16, height: 16 }));
   tray.setToolTip('Quota HUD');
   const menu = Menu.buildFromTemplate([
@@ -507,8 +605,9 @@ function buildTray() {
     { label: '立即刷新', click: () => collector && collector.run('manual') },
     { label: '立即签到', click: () => checkin && checkin.run('manual') },
     { label: '设置…', click: createSettingsWindow },
+    { label: '打开日志文件夹', click: () => { shell.openPath(logger.dir()); } },
     { type: 'separator' },
-    { label: '开机自启', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => { app.setLoginItemSettings({ openAtLogin: i.checked, path: process.execPath }); } },
+    { label: '开机自启', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (i) => { app.setLoginItemSettings({ openAtLogin: i.checked, path: AUTOSTART_PATH }); } },
     { type: 'separator' },
     { label: '退出', click: () => { quitting = true; app.quit(); } },
   ]);
@@ -529,25 +628,61 @@ function registerIpc() {
   ipcMain.handle('hud:checkin:run', (_e, only) => checkin ? checkin.run('manual', only) : null);
   ipcMain.handle('hud:checkin:status', () => checkin ? checkin.status() : null);
   ipcMain.handle('hud:settings:get', () => store.get());
+  ipcMain.on('hud:log', (_e, payload) => {
+    const p = payload || {};
+    const level = ['debug', 'info', 'warn', 'error'].includes(p.level) ? p.level : 'info';
+    logger.write(level, String(p.scope || 'renderer').slice(0, 40), String(p.message || '').slice(0, 4000), p.extra);
+  });
+  ipcMain.handle('hud:logs:path', () => logger.path());
+  ipcMain.handle('hud:logs:info', () => ({
+    path: logger.path(), dir: logger.dir(), crashes: logger.crashes(), lastCrash: logger.lastCrash(),
+  }));
+  ipcMain.handle('hud:logs:open', async () => {
+    const dir = logger.dir();
+    try { await shell.openPath(dir); } catch (e) { logger.error('logs', 'open failed', e && e.message); }
+    return dir;
+  });
   ipcMain.handle('hud:settings:patch', (_e, p) => {
-    const before = store.get().behavior.refreshSeconds;
-    const prevAuto = store.get().behavior.autostart;
-    settings = store.patch(p || {});
-    applyWindowSettings();
-    if (!edgeDockEnabled() && dockEdge) undock();
-    if (prevAuto !== settings.behavior.autostart) {
-      try { app.setLoginItemSettings({ openAtLogin: !!settings.behavior.autostart, path: process.execPath }); } catch {}
+    const patch = p || {};
+    try {
+      const before = store.get().behavior.refreshSeconds;
+      const prevAuto = store.get().behavior.autostart;
+      logger.info('settings', 'patch', {
+        keys: Object.keys(patch),
+        appearance: patch.appearance || null,
+        behavior: patch.behavior || null,
+        sourceKeys: patch.sources ? Object.keys(patch.sources) : null,
+      });
+      settings = store.patch(patch);
+      applyWindowSettings();
+      if (!edgeDockEnabled() && dockEdge) undock();
+      if (prevAuto !== settings.behavior.autostart) {
+        try { app.setLoginItemSettings({ openAtLogin: !!settings.behavior.autostart, path: AUTOSTART_PATH }); } catch {}
+      }
+      broadcast('hud:settings', settings);
+      if (collector && before !== settings.behavior.refreshSeconds) collector.reschedule();
+      return settings;
+    } catch (e) {
+      logger.error('settings', 'patch failed', e && e.stack ? e.stack : e);
+      return settings || store.get();
     }
-    broadcast('hud:settings', settings);
-    if (collector && before !== settings.behavior.refreshSeconds) collector.reschedule();
-    return settings;
   });
   ipcMain.handle('hud:settings:reset', () => {
-    settings = store.reset();
-    applyWindowSettings();
-    broadcast('hud:settings', settings);
-    if (collector) collector.reschedule();
-    return settings;
+    try {
+      logger.info('settings', 'reset');
+      settings = store.reset();
+      appliedOpacity = null;
+      appliedTop = null;
+      appliedMaterial = null;
+      appliedSettingsMaterial = null;
+      applyWindowSettings();
+      broadcast('hud:settings', settings);
+      if (collector) collector.reschedule();
+      return settings;
+    } catch (e) {
+      logger.error('settings', 'reset failed', e && e.stack ? e.stack : e);
+      return settings;
+    }
   });
   ipcMain.handle('hud:settings:open', () => { createSettingsWindow(); return true; });
   ipcMain.handle('hud:window', (_e, action) => {
@@ -598,12 +733,38 @@ function registerIpc() {
 }
 
 app.on('second-instance', () => { if (mainWin) { mainWin.show(); mainWin.focus(); } });
+
+app.on('render-process-gone', (_e, wc, details) => {
+  logger.error('process', 'render-process-gone', { url: wc && wc.getURL ? wc.getURL() : '', details });
+});
+app.on('child-process-gone', (_e, details) => {
+  logger.error('process', 'child-process-gone', details);
+});
+app.on('web-contents-created', (_e, wc) => {
+  wc.on('preload-error', (_ev, preloadPath, error) => {
+    logger.error('renderer', 'preload-error', { preloadPath, error: error && error.stack ? error.stack : String(error) });
+  });
+  wc.on('did-fail-load', (_ev, code, desc, url, isMainFrame) => {
+    if (isMainFrame) logger.warn('renderer', 'did-fail-load', { code, desc, url });
+  });
+  wc.on('unresponsive', () => logger.error('renderer', 'unresponsive', wc.getURL()));
+  wc.on('console-message', (...args) => {
+    const d = args[1];
+    const obj = d && typeof d === 'object';
+    const level = obj ? d.level : args[1];
+    const message = obj ? d.message : args[2];
+    const line = obj ? d.lineNumber : args[3];
+    const source = obj ? d.sourceId : args[4];
+    if (level === 'error' || level === 3) logger.error('renderer-console', String(message || ''), { line, source });
+    else if (level === 'warning' || level === 2) logger.warn('renderer-console', String(message || ''), { line, source });
+  });
+});
 app.whenReady().then(() => {
   app.setAppUserModelId(APP_ID);
-  try { if (settings.behavior.autostart) app.setLoginItemSettings({ openAtLogin: true, path: process.execPath }); } catch {}
+  try { if (settings.behavior.autostart) app.setLoginItemSettings({ openAtLogin: true, path: AUTOSTART_PATH }); } catch {}
   registerIpc();
   createMainWindow();
-  try { buildTray(); } catch (e) { bootLog('tray failed: ' + (e && e.stack ? e.stack : e)); }
+  try { buildTray(); } catch (e) { logger.error('tray', 'buildTray failed', e && e.stack ? e.stack : e); }
   collector = new Collector({
     getSettings: () => store.get(),
     emit: (channel, payload) => {
@@ -620,4 +781,4 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (!mainWin) createMainWindow(); });
 });
 app.on('window-all-closed', () => { if (!settings.behavior.closeToTray) app.quit(); });
-app.on('before-quit', () => { quitting = true; stopBackdrop(); if (collector) collector.stop(); if (checkin) checkin.stop(); });
+app.on('before-quit', () => { quitting = true; releaseGlobalInstanceLock(); stopBackdrop(); if (collector) collector.stop(); if (checkin) checkin.stop(); });

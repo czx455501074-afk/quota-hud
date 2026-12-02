@@ -58,6 +58,43 @@ textarea { resize: vertical; }
   transition: color .14s, border-color .14s, background .14s, transform .14s;
 }
 .preset:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); transform: translateY(-1px); }
+.src-search { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; padding: 7px 10px; margin-bottom: 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: rgba(8,13,20,0.88); backdrop-filter: blur(10px); }
+.src-search svg { color: var(--faint); flex: none; }
+.src-search input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; color: var(--text); font-family: var(--font); font-size: calc(var(--fs) * 0.78); outline: none; }
+.src-search .hint { flex: none; white-space: nowrap; }
+#srcCount { color: var(--muted); font-size: calc(var(--fs) * 0.7); }
+.prov-group { margin: 14px 0 4px; }
+.prov-title { font-size: calc(var(--fs) * 0.76); color: var(--text); font-weight: 600; margin-bottom: 8px; }
+.prov-title span { color: var(--faint); font-size: calc(var(--fs) * 0.64); font-weight: 400; margin-left: 6px; }
+.prov-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(172px, 1fr)); gap: 6px; }
+.prov { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid var(--line-soft); border-radius: 9px; background: rgba(255,255,255,0.035); color: var(--text); cursor: pointer; text-align: left; transition: border-color .14s, background .14s, transform .14s; }
+.prov:hover { border-color: color-mix(in srgb, var(--accent) 42%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); transform: translateY(-1px); }
+.prov-name { font-size: calc(var(--fs) * 0.72); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prov-ico { display: grid; place-items: center; flex: none; }
+.prov-ico img { width: 100%; height: 100%; object-fit: contain; }
+.prov-letter { display: grid; place-items: center; flex: none; border-radius: 7px; font-weight: 700; color: var(--pc); background: color-mix(in srgb, var(--pc) 18%, transparent); border: 1px solid color-mix(in srgb, var(--pc) 38%, transparent); }
+.prov-dot { width: 7px; height: 7px; border-radius: 50%; margin-left: auto; flex: none; }
+.prov-dot.on { background: #34D399; box-shadow: 0 0 8px rgba(52,211,153,0.85); }
+.prov-dot.off { background: rgba(255,255,255,0.16); }
+.src-detail[hidden], #srcCatalog[hidden] { display: none; }
+.src-back { margin-bottom: 12px; }
+.src-detail-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.src-detail-meta { min-width: 0; }
+.src-detail-name { font-size: calc(var(--fs) * 0.98); font-weight: 600; margin-bottom: 2px; }
+.src-docs { margin: 6px 0 6px; }
+.src-adv-row { margin: 0 0 10px; }
+#chFields .field.is-preset { display: none; }
+#chFields.show-preset .field.is-preset { display: block; }
+.src-docs a { color: var(--accent); text-decoration: none; }
+.src-docs a:hover { text-decoration: underline; }
+.req { color: #FB7185; }
+#chFields textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.src-detail-hint { margin: 6px 0 12px; line-height: 1.55; }
+#srcDetail .field { margin-bottom: 10px; }
+#srcDetail input:not([type="hidden"]), #srcDetail textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,0.055); color: var(--text); font-family: var(--font); font-size: calc(var(--fs) * 0.78); outline: none; }
+#srcDetail input:not([type="hidden"]):focus, #srcDetail textarea:focus { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+.ch-ico { display: grid; place-items: center; flex: none; }
+.channel .prov-dot { margin-left: 4px; }
 .logins { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .about-title { font-size: calc(var(--fs) * 1.1); font-weight: 600; margin: 4px 0 8px; }
 .about-list { margin: 8px 0 12px; padding-left: 18px; color: var(--muted); font-size: calc(var(--fs) * 0.74); line-height: 1.7; }

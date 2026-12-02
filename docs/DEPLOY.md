@@ -13,14 +13,14 @@ npm ci
 npm run dist
 ```
 
-产物：`dist\QuotaHUD-2.3.5.exe`（portable，约 110 MB）。
+产物：`dist\QuotaHUD-2.3.8.exe`（portable，约 110 MB）。
 
 ## 2. 安装到固定目录
 
 portable exe 运行时解压到 `%TEMP%\QuotaHUD`，直接把它放进启动文件夹会导致升级后路径不一致。推荐复制到用户程序目录：
 
 ```powershell
-$src = ".\dist\QuotaHUD-2.3.5.exe"
+$src = ".\dist\QuotaHUD-2.3.8.exe"
 $dir = "$env:LOCALAPPDATA\Programs\QuotaHUD"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 Copy-Item $src "$dir\QuotaHUD.exe" -Force
@@ -60,7 +60,7 @@ $s.Save()
 1. 退出旧版：托盘 → 退出；或在任务管理器结束旧的 `powershell.exe` / `wscript.exe` / `Quota HUD.exe`。
 2. 删除启动文件夹里的旧 `QuotaHUD.lnk`（如果它指向旧的 `.vbs` / `.ps1`）。
 3. 按第 2、3 节安装新版并创建快捷方式。
-4. 启动一次，确认托盘出现图标、页脚版本为 `v2.3.5`。
+4. 启动一次，确认托盘出现图标、页脚版本为 `v2.3.8`。
 5. 注销并重新登录，确认只启动一份。
 
 旧版 WPF 文件（`QuotaHud.ps1`、`Launch-QuotaHUD.vbs`、`HANDOFF.md`）不需要删除，但不要再被启动文件夹引用。
@@ -70,7 +70,7 @@ $s.Save()
 ```powershell
 # 退出正在运行的 Quota HUD
 Get-Process QuotaHUD -ErrorAction SilentlyContinue | Stop-Process -Force
-Copy-Item .\dist\QuotaHUD-2.3.5.exe "$env:LOCALAPPDATA\Programs\QuotaHUD\QuotaHUD.exe" -Force
+Copy-Item .\dist\QuotaHUD-2.3.8.exe "$env:LOCALAPPDATA\Programs\QuotaHUD\QuotaHUD.exe" -Force
 Start-Process "$env:LOCALAPPDATA\Programs\QuotaHUD\QuotaHUD.exe"
 ```
 
@@ -90,7 +90,7 @@ Remove-Item "$env:LOCALAPPDATA\Programs\QuotaHUD" -Recurse -Force
 - 背景截屏仅本机合成；如受控环境禁止屏幕捕获，关闭“背景模糊”即可。
 - UU 远程/录屏需要看到 HUD 时，保持“外观 → 防止被截屏/录屏”关闭（默认）。
 - 代理：Magpie / 各渠道请求走系统代理；HUD 本身不提供代理配置。
-- 日志：开发构建可设置 `QUOTA_HUD_DEBUG=1` 输出到临时目录；发布版不写日志文件。
+- 日志：发布版写入 `程序目录\data\logs\main.log`（portable）或 `%APPDATA%\quota-hud\logs\main.log`（开发模式），2 MB 轮转、保留 3 份；原生崩溃 dump 在 `logs\crashes\`。设置 → 关于 或托盘菜单可直接打开日志目录。
 
 ## 8. 故障排查
 
@@ -103,3 +103,5 @@ Remove-Item "$env:LOCALAPPDATA\Programs\QuotaHUD" -Recurse -Force
 | UU 远程看不到窗口 | 设置 → 外观 → 关闭“防止被截屏/录屏”；默认已关闭。 |
 | 贴边不收起 | 打开“行为 → 贴边自动收起”；确认没有被其他置顶窗口遮挡。 |
 | 签到失败 | 看设置 → 签到 → 最近结果；活动未开放会显示“不可用”，30 分钟后重试。 |
+| 换色/调设置后窗口消失 | 打开设置 → 关于 → 运行日志，或托盘 → 打开日志文件夹；先看 `main.log` 末尾的 `[error]`，再看 `crashes\` 是否有 dump。 |
+| 日志目录在哪 | portable 在 exe 同级的 `data\logs\`；开发模式在 `%APPDATA%\quota-hud\logs\`。 |

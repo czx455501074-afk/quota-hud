@@ -1,5 +1,16 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
+function reportError(where, err) {
+  try {
+    const text = err && err.stack ? err.stack : String(err);
+    window.hud.log('error', 'renderer', where + ': ' + text);
+  } catch {}
+}
+window.addEventListener('error', (e) => {
+  if (e && e.target && e.target !== window) return;
+  reportError('window.error', (e && (e.error || e.message)) || 'unknown');
+});
+window.addEventListener('unhandledrejection', (e) => reportError('unhandledrejection', e && e.reason));
 let settings = null;
 let state = null;
 let busy = false;
@@ -25,7 +36,8 @@ const SOURCE_LABELS = {
 };
 function sourceBadge(card) {
   const raw = String(card.source || '');
-  const label = SOURCE_LABELS[raw] || raw;
+  const ROUTER_LABELS = { ccswitch: 'CC Switch', cliproxy: 'CLIProxyAPI', codexruout: 'Codex Router' };
+  const label = raw.startsWith('router:') ? (ROUTER_LABELS[raw.slice(7)] || '路由工具') : (SOURCE_LABELS[raw] || raw);
   if (!label) return '';
   return '<span class="src-badge" title="数据来源">' + esc(label) + '</span>';
 }
@@ -202,14 +214,15 @@ function renderInstance(it) {
     ['CPU', u.cpuPercent == null ? '—' : Math.round(u.cpuPercent) + '%'],
     ['MEM', u.memUsedGb == null ? '—' : u.memUsedGb + '/' + (u.memLimitGb ?? '?') + 'G'],
     ['DISK', u.diskUsedGb == null ? '—' : u.diskUsedGb + '/' + (u.diskTotalGb ?? '?') + 'G'],
-    ['GPU', u.gpu ? u.gpu.usedGb + '/' + u.gpu.totalGb + 'G' : '—'],
+    ['GPU', u.gpu ? u.gpu.usedGb + '/' + u.gpu.totalGb + 'G' : (running ? (u.monitorPort ? '读取失败' : '未监控') : '—'),
+      u.gpu ? '显存占用（实例内自定义服务 6006）' : (running ? 'AutoDL 网页接口不提供 GPU 利用率/显存；在实例内开启「自定义服务」6006 端口（如 ComfyUI）后这里显示显存占用。利用率请在实例内 nvidia-smi 查看。' : '实例已关机')],
   ] : [];
   return '<div class="inst">' +
     '<div class="inst-head"><span class="dot" style="--accent:' + (running ? 'var(--ok)' : 'var(--faint)') + '"></span>' +
     '<span class="inst-name">' + esc(it.name || it.uuid.slice(0, 12)) + '</span>' +
     '<button class="power ' + (running ? 'on' : '') + '" data-power="' + esc(it.uuid) + '" data-action="' + (running ? 'off' : 'on') + '" title="' + (running ? '关机' : '开机') + '">⏻</button></div>' +
     '<div class="inst-gpu-line">' + esc(gpu || it.status) + '</div>' +
-    (metrics.length ? '<div class="inst-metrics' + (running ? '' : ' idle') + '">' + metrics.map(([k, v]) => '<div class="inst-metric"><span>' + k + '</span><b>' + esc(v) + '</b></div>').join('') + '</div>' : '') +
+    (metrics.length ? '<div class="inst-metrics' + (running ? '' : ' idle') + '">' + metrics.map(([k, v, hint]) => '<div class="inst-metric"' + (hint ? ' title="' + esc(hint) + '"' : '') + '><span>' + k + '</span><b>' + esc(v) + '</b></div>').join('') + '</div>' : '') +
     '<div class="inst-foot">' + (it.region ? '<span>' + esc(it.region) + '</span>' : '') +
     (!running && u && u.validAt ? '<span>上次 ' + esc(String(u.validAt).slice(5, 16).replace('T', ' ')) + '</span>' : '') +
     (u && u.pricePerHour != null ? '<span>¥' + u.pricePerHour + '/h</span>' : '') +
@@ -258,8 +271,9 @@ function render(next) {
   const src = cards.reduce((acc, c) => { const k = c.source || 'none'; acc[k] = (acc[k] || 0) + 1; return acc; }, {});
   const directCount = (src.direct || 0) + (src.wham || 0) + (src['codex-cli'] || 0) + (src['agy-cli'] || 0);
   const localCount = (src['plugin-auth'] || 0) + (src['magpie-key'] || 0);
-  $('footLeft').textContent = 'MAGPIE ' + (src.magpie || 0) + ' · 直连 ' + directCount + (localCount ? ' · 本地 ' + localCount : '');
-  $('footRight').textContent = 'v2.3.5';
+  const routerCount = Object.keys(src).filter((k) => k.startsWith('router:')).reduce((n, k) => n + src[k], 0);
+  $('footLeft').textContent = 'MAGPIE ' + (src.magpie || 0) + ' · 直连 ' + directCount + (localCount ? ' · 本地 ' + localCount : '') + (routerCount ? ' · 路由 ' + routerCount : '');
+  $('footRight').textContent = 'v2.3.11';
   updateCountdown();
   scheduleAutosize(cards);
 }
@@ -456,4 +470,7 @@ async function main() {
   window.hud.onCheckin(renderCheckinFoot);
   setInterval(updateCountdown, 1000);
 }
-main();
+main().catch((e) => {
+  reportError('renderer.main', e);
+  try { $('statusText').textContent = '界面初始化失败：' + (e && e.message ? e.message : e); } catch {}
+});

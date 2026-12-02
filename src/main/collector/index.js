@@ -11,6 +11,7 @@ const {
 } = require('./channels');
 const { collectBalances } = require('./balances');
 const { collectSubscriptions } = require('./subscriptions');
+const { collectRouters } = require('./routers');
 const creds = require('./local-creds');
 
 const SLOTS = [
@@ -28,13 +29,38 @@ const SLOT_BY_ID = new Map(SLOTS.map((s) => [s.id, s]));
 
 // Only cards that actually carry a number are rendered. This is what keeps
 // unconfigured providers out of the HUD instead of showing empty shells.
-// AIComing exposes one balance per upstream line; the HUD shows a single total.
+// AIComing keys are different routes into the SAME account: every aic-* provider
+// reports the same wallet. Show that wallet once, never the sum of the routes.
+function sharedAicBalance(list) {
+  const counts = new Map();
+  for (const b of list) {
+    const n = Number(b?.value);
+    if (!Number.isFinite(n) || n < 0) continue;
+    const key = n.toFixed(2);
+    const hit = counts.get(key) || { value: n, count: 0 };
+    hit.count += 1;
+    counts.set(key, hit);
+  }
+  let best = null;
+  for (const hit of counts.values()) {
+    if (!best || hit.count > best.count || (hit.count === best.count && hit.value > best.value)) best = hit;
+  }
+  return best ? best.value : null;
+}
+
 function normalizeCard(c) {
   if (!c || c.id !== 'aicoming') return c;
   const list = (c.balances || []).filter((b) => b && b.text);
   if (!list.length) return c;
-  const total = list.reduce((s, b) => s + (Number.isFinite(Number(b.value)) ? Number(b.value) : 0), 0);
-  return { ...c, balances: [], balance: { text: '¥' + total.toFixed(2), value: total, currency: 'CNY' } };
+  const value = sharedAicBalance(list);
+  if (value == null) return c;
+  const note = list.length > 1 ? list.length + ' 个供应商共用同一额度' : c.note;
+  return {
+    ...c,
+    balances: [],
+    balance: { text: '¥' + value.toFixed(2), value, currency: 'CNY' },
+    ...(note ? { note } : {}),
+  };
 }
 
 function hasData(c) {
@@ -199,12 +225,16 @@ class Collector {
       const subsPromise = settings.sources.autoDiscoverLocal === false
         ? Promise.resolve([])
         : collectSubscriptions({ timeoutMs: Number(settings.sources.directTimeoutMs) || 15000 }).catch(() => []);
-      const [magpie, autodl, balances, subs] = await Promise.all([magpiePromise, autodlPromise, balancesPromise, subsPromise]);
+      const routersPromise = settings.sources.autoDiscoverLocal === false
+        ? Promise.resolve([])
+        : collectRouters(settings).catch(() => []);
+      const [magpie, autodl, balances, subs, routers] = await Promise.all([magpiePromise, autodlPromise, balancesPromise, subsPromise, routersPromise]);
 
       const cards = [];
       if (magpie.ok) for (const c of magpie.providers) cards.push(decorate(c, SLOT_BY_ID.get(c.id)));
       cards.push(...balances);
       cards.push(...subs);
+      cards.push(...routers);
       cards.push(autodlCard(autodl));
 
       const emitState = (phase) => {
